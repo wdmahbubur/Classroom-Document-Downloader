@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Classroom Scrape Downloader</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div>
+          <h1>Classroom Scrape Downloader</h1>
+          <p id="pageTitle" class="page-title">No Classroom page selected</p>
+        </div>
+      </header>
+
+      <section class="toolbar" aria-label="Actions">
+        <button id="scanBtn" type="button" class="primary">Scan Page</button>
+        <button id="downloadSelectedBtn" type="button">Download Selected</button>
+        <button id="downloadAllBtn" type="button">Download All</button>
+        <button id="clearBtn" type="button" class="ghost">Clear</button>
+      </section>
+
+      <section class="filters" aria-label="Filters">
+        <input id="searchInput" type="search" placeholder="Search files" autocomplete="off">
+        <label class="select-all">
+          <input id="selectAllInput" type="checkbox">
+          <span>Select all</span>
+        </label>
+      </section>
+
+      <div id="status" class="status" role="status">Ready.</div>
+      <div id="counts" class="counts"></div>
+
+      <section id="fileList" class="file-list" aria-label="Detected files"></section>
+      <section id="unsupportedList" class="unsupported-list" aria-label="Unsupported links"></section>
+    </main>
+
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
