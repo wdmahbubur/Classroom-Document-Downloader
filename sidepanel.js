@@ -1,5 +1,6 @@
 import { classifyGoogleUrl, dedupeDetectedFiles } from "./lib/urlParser.js";
 import { getDownloadInfo } from "./lib/downloadUrls.js";
+import { cleanCandidateFileTitle, getKnownExtension, inferExtensionFromCandidateText } from "./lib/fileTitle.js";
 import { ensureExtension, sanitizePathSegment } from "./lib/filename.js";
 import { extractPostTimeText, parsePostTimeText, sortFilesByPostTimeDesc } from "./lib/postTime.js";
 
@@ -25,6 +26,29 @@ let unsupportedItems = [];
 let activeTab = null;
 let pageTitle = "Classroom Page";
 let isBusy = false;
+let pendingServerFilenameRequest = null;
+
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  if (!pendingServerFilenameRequest) {
+    return;
+  }
+
+  const request = pendingServerFilenameRequest;
+  pendingServerFilenameRequest = null;
+
+  const suggestedName = getBasename(item.filename) || request.fallbackFilename;
+  const cleanedSuggestedName = sanitizePathSegment(
+    cleanCandidateFileTitle(suggestedName) || suggestedName,
+    request.fallbackFilename
+  );
+  const extension = getKnownExtension(cleanedSuggestedName) || getKnownExtension(request.fallbackFilename);
+  const filename = ensureExtension(cleanedSuggestedName, extension);
+
+  suggest({
+    filename: `${request.folder}/${filename}`,
+    conflictAction: "uniquify"
+  });
+});
 
 init();
 
@@ -223,6 +247,12 @@ function parseCandidates(candidates, sourceFallback = "") {
       const postTime = parsePostTimeText(
         candidate.postTimeText || extractPostTimeText(candidate.sourceText || sourceFallback)
       );
+      const rawCandidateTitle = [
+        candidate.text,
+        candidate.ariaLabel,
+        candidate.title,
+        candidate.imageAlt
+      ].join(" ");
 
       detected.push({
         id: `${classification.kind}:${classification.id}`,
@@ -233,6 +263,7 @@ function parseCandidates(candidates, sourceFallback = "") {
         sourceText: trimSource(candidate.sourceText || sourceFallback, label),
         postTimeText: postTime.text,
         postTimeSort: postTime.sortValue,
+        inferredExtension: inferExtensionFromCandidateText(rawCandidateTitle),
         originalUrl: classification.canonicalUrl || candidate.href,
         originalUrls: [classification.canonicalUrl || candidate.href]
       });
@@ -375,7 +406,7 @@ function chooseCandidateTitle(candidate, classification) {
     candidate.ariaLabel,
     candidate.title,
     candidate.imageAlt
-  ].map(cleanText);
+  ].map((piece) => cleanCandidateFileTitle(cleanText(piece)));
 
   const label = pieces.find((piece) => isUsefulTitle(piece));
   if (label) return label;
@@ -426,9 +457,12 @@ async function downloadSingleFile(file) {
     const downloadInfo = getDownloadInfo(file);
     const folder = sanitizePathSegment(pageTitle || "Classroom Page", "Classroom Page");
     const baseName = sanitizePathSegment(file.title || file.fileId, file.fileId);
-    const filename = ensureExtension(baseName, downloadInfo.extension);
-    const downloadPath = `Classroom Scrape Downloader/${folder}/${filename}`;
-    const downloadId = await startDownload(downloadInfo.url, downloadPath);
+    const downloadFolder = `Classroom Scrape Downloader/${folder}`;
+    const fallbackExtension = downloadInfo.extension || file.inferredExtension || getKnownExtension(baseName);
+    const filename = ensureExtension(baseName, fallbackExtension);
+    const downloadId = downloadInfo.useServerFilename
+      ? await startDownloadWithServerFilename(downloadInfo.url, downloadFolder, filename)
+      : await startDownload(downloadInfo.url, `${downloadFolder}/${filename}`);
     const item = await waitForDownload(downloadId);
 
     if (item.state === "interrupted") {
@@ -436,6 +470,7 @@ async function downloadSingleFile(file) {
     }
 
     if (isHtmlDownload(item)) {
+      await removeDownloadedFile(downloadId);
       file.status = "manual download required";
       file.statusClass = "manual";
       file.manualUrl = file.originalUrl || downloadInfo.url;
@@ -468,6 +503,39 @@ function startDownload(url, filename) {
         }
 
         if (!downloadId && downloadId !== 0) {
+          reject(new Error("Chrome did not return a download ID."));
+          return;
+        }
+
+        resolve(downloadId);
+      }
+    );
+  });
+}
+
+function startDownloadWithServerFilename(url, folder, fallbackFilename) {
+  return new Promise((resolve, reject) => {
+    pendingServerFilenameRequest = {
+      folder,
+      fallbackFilename
+    };
+
+    chrome.downloads.download(
+      {
+        url,
+        conflictAction: "uniquify",
+        saveAs: false
+      },
+      (downloadId) => {
+        const error = chrome.runtime.lastError;
+        if (error) {
+          pendingServerFilenameRequest = null;
+          reject(new Error(error.message));
+          return;
+        }
+
+        if (!downloadId && downloadId !== 0) {
+          pendingServerFilenameRequest = null;
           reject(new Error("Chrome did not return a download ID."));
           return;
         }
@@ -522,6 +590,14 @@ function searchDownloads(query) {
         return;
       }
       resolve(items || []);
+    });
+  });
+}
+
+function removeDownloadedFile(downloadId) {
+  return new Promise((resolve) => {
+    chrome.downloads.removeFile(downloadId, () => {
+      chrome.downloads.erase({ id: downloadId }, () => resolve());
     });
   });
 }
@@ -772,6 +848,10 @@ function shortLabel(value) {
 
 function messageFromError(error) {
   return error instanceof Error ? error.message : String(error);
+}
+
+function getBasename(value) {
+  return String(value || "").split(/[\\/]/).pop() || "";
 }
 
 function cleanText(value) {

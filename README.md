@@ -19,6 +19,8 @@ This version does not use Google Cloud, OAuth, Google Classroom API, or Google D
 - List downloadable Google Drive, Docs, Sheets, Slides, and Drawings links.
 - Show the detected Classroom post date beside each file.
 - Sort detected files by post date newest first.
+- Clean Classroom type labels from filenames, so files save as `Book.pdf` instead of `Book.pdf PDF`.
+- Preserve server-suggested filenames for normal Drive files, which helps video and PowerPoint downloads keep the correct extension.
 - Download one file, selected files, or all detected files.
 - Export Google Docs to PDF, Sheets to XLSX, Slides to PPTX, and Drawings to PDF.
 - Download normal Drive files through the usual Drive download URL.

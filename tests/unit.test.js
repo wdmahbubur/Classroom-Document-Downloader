@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { getDownloadInfo } from "../lib/downloadUrls.js";
+import { cleanCandidateFileTitle, inferExtensionFromCandidateText } from "../lib/fileTitle.js";
 import { ensureExtension, sanitizePathSegment } from "../lib/filename.js";
 import { extractPostTimeText, parsePostTimeText, sortFilesByPostTimeDesc } from "../lib/postTime.js";
 import { classifyGoogleUrl, dedupeDetectedFiles, extractFileIdFromUrl } from "../lib/urlParser.js";
@@ -48,13 +49,20 @@ assert.equal(
 
 assert.equal(
   getDownloadInfo({ fileId: DRIVE_ID, kind: "drive-file" }).url,
-  `https://drive.google.com/uc?export=download&id=${DRIVE_ID}`
+  `https://drive.usercontent.google.com/download?id=${DRIVE_ID}&export=download&confirm=t`
 );
+assert.equal(getDownloadInfo({ fileId: DRIVE_ID, kind: "drive-file" }).useServerFilename, true);
 
 assert.equal(sanitizePathSegment('Week 1: Intro / "Notes"?'), "Week 1 Intro Notes");
 assert.equal(sanitizePathSegment("CON"), "CON-file");
 assert.equal(ensureExtension("Lecture Notes", "pdf"), "Lecture Notes.pdf");
 assert.equal(ensureExtension("Lecture Notes.pdf", "pdf"), "Lecture Notes.pdf");
+assert.equal(cleanCandidateFileTitle("Book2-1.pdf PDF"), "Book2-1.pdf");
+assert.equal(
+  cleanCandidateFileTitle("CSE3117-Lecture 7-8255_PPI.pptx Microsoft PowerPoint"),
+  "CSE3117-Lecture 7-8255_PPI.pptx"
+);
+assert.equal(inferExtensionFromCandidateText("Lecture 2_2 and 3_1 Video"), "mp4");
 
 assert.equal(extractPostTimeText("Dr. Shamim Akhter posted a new material May 22 (Edited Jun 5)"), "May 22");
 assert.equal(

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Classroom Scrape Downloader",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Find and download visible Google Classroom Drive resources using the current browser session.",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -15,6 +15,7 @@
   "host_permissions": [
     "https://classroom.google.com/*",
     "https://drive.google.com/*",
+    "https://drive.usercontent.google.com/*",
     "https://docs.google.com/*"
   ],
   "action": {
